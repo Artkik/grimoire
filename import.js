@@ -1,0 +1,39 @@
+// Import i eksport talii oraz wolnych kart; na stronie także kopia zapasowa i usuwanie.
+import { h, toast } from './ui.js'; import { leads, toText } from './deck.js'; import { L, WEB, api, size, cardsN, learn, reload, route, pickCommander } from './app.js'; import { openBuild } from './build.js';
+const post = (u, o) => api(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(o) });
+const stem = f => f.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/ (19|20)\d{6}.*$/, '').trim().slice(0, 50);
+const go = n => { const x = '#/decks/' + encodeURIComponent(n); if (location.hash === x) route(); else location.hash = x; };
+function dialog(title, fields, act, run, hint, onfile) {
+  const ta = h('textarea', { rows: 11, 'aria-label': 'Card list', placeholder: '1 Sol Ring\n1 Arcane Signet (LCC) 299\n10 Forest', spellcheck: false }), msg = h('p', { class: 'hint', role: 'status' }, hint), ok = h('button', { class: 'btn main', type: 'button' }, act), bad = h('pre', { class: 'badlines', hidden: true });
+  const file = h('input', { type: 'file', accept: '.txt,.csv,.dek,.dec,text/plain,text/csv', hidden: true, onchange: async () => { const f = file.files[0]; if (!f) return; if (f.size > 2e6) return msg.textContent = 'This file is too large.'; ta.value = await f.text(); onfile?.(f); reset(); msg.textContent = `${f.name} loaded. Check the list and import it.`; file.value = ''; } });
+  let found = null; const reset = () => { found = null; ok.textContent = act; bad.hidden = true; }; ta.oninput = reset;
+  const dl = h('dialog', { class: 'panel C' }, h('div', { class: 'namebar' }, h('h2', {}, title)), h('div', { class: 'textbox' }, fields, h('div', { class: 'filerow' }, h('button', { class: 'btn', type: 'button', onclick: () => file.click() }, 'Open a file'), h('span', { class: 'hint' }, 'or paste the list below'), file), ta, msg, bad, h('div', { class: 'acts' }, ok, h('button', { class: 'btn', type: 'button', onclick: () => dl.close() }, 'Cancel'))));
+  ok.onclick = async () => { if (!ta.value.trim()) { msg.textContent = 'Paste a list or open a file first.'; return ta.focus(); } ok.disabled = true; try { if (!found) { msg.textContent = 'Looking up cards. A long list can take a minute.'; const r = await post('/api/resolve', { text: ta.value }); learn(Object.values(r.cards)); if (!r.rows.length) { msg.textContent = 'No card in this list was recognized.'; ok.disabled = false; return; } found = r; if (r.bad.length) { msg.textContent = `Found ${cardsN(size(r.rows))}. Not recognized:`; bad.textContent = r.bad.join('\n'); bad.hidden = false; ok.textContent = 'Import without them'; ok.disabled = false; return; } } msg.textContent = `Found ${cardsN(size(found.rows))}.`; await run(found.rows, dl, msg); } catch (e) { msg.textContent = e.message; } ok.disabled = false; };
+  dl.onclose = () => dl.remove(); document.body.append(dl); dl.showModal(); return { dl, ta };
+}
+const merge = rows => { const m = new Map(); for (const r of rows) { const k = L.cards[r.id].full + (r.cmd ? '|c' : ''), e = m.get(k); if (e) e.n += r.n; else m.set(k, { ...r }); } return [...m.values()]; };
+export function importDeck() {
+  const name = h('input', { maxLength: 50, placeholder: 'e.g. Goblin storm' });
+  const store = async (rows, dl) => { const r = await post('/api/deck', { name: name.value, rows }); await reload(); dl.close(); toast('Deck imported'); go(r.file.replace(/\.txt$/i, '')); };
+  dialog('Import a deck', h('label', {}, 'Deck name', name), 'Import deck', async (raw, dl, msg) => {
+    if (!name.value.trim()) { msg.textContent = 'Name the deck first.'; return name.focus(); } const rows = merge(raw); let n = 0; for (const r of rows) if (r.cmd && (++n > 2 || !leads(L.cards[r.id]))) r.cmd = false; if (rows.some(r => r.cmd)) return store(rows, dl);
+    if (!rows.some(r => leads(L.cards[r.id]))) { dl.close(); if (openBuild({ name: name.value.trim(), rows, fresh: true })) toast('This list has no commander. Choose one to finish the deck.'); return; }
+    msg.textContent = 'Which card is the commander?'; pickCommander({ name: '' }, rows, ids => { for (const id of ids) { const e = rows.find(r => r.id === id); if (e.n > 1) { e.n--; rows.push({ ...e, n: 1, cmd: true }); } else e.cmd = true; } store(rows, dl).catch(e => msg.textContent = e.message); });
+  }, 'Works with text exports from Moxfield, Archidekt, Arena and MTGO.', f => { if (!name.value) name.value = stem(f); });
+}
+export function importCards() {
+  const had = L.boxes.some(b => b.name === 'Imported'), rep = h('input', { type: 'checkbox' });
+  dialog('Import free cards', had ? h('label', { class: 'check' }, rep, 'Replace the cards imported earlier') : null, 'Import cards', async (rows, dl) => { const r = await post('/api/cards', { rows: rows.map(r => ({ id: r.id, n: r.n, foil: r.foil })), replace: rep.checked }); await reload(); dl.close(); toast(`Saved. ${cardsN(r.n)} imported in total`); route(); }, 'List cards that are not in any deck. Text lists and CSV exports from Moxfield or ManaBox work.');
+}
+function download(name, text, type) { const u = URL.createObjectURL(new Blob([text], { type })), a = h('a', { href: u, download: name.replace(/[/\\:]/g, ' ') }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
+export function exportDeck(d) {
+  const t = toText(d.rows, L.cards), ta = h('textarea', { rows: 12, readOnly: true, 'aria-label': 'Deck list', value: t });
+  const dl = h('dialog', { class: 'panel C' }, h('div', { class: 'namebar' }, h('h2', {}, 'Export deck')), h('div', { class: 'textbox' }, ta, h('div', { class: 'acts' }, h('button', { class: 'btn main', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(t); toast('List copied'); } catch { ta.select(); toast('Press Ctrl+C or Cmd+C to copy'); } } }, 'Copy list'), h('button', { class: 'btn', type: 'button', onclick: () => download(d.name + '.txt', t, 'text/plain') }, 'Download file'), h('button', { class: 'btn', type: 'button', onclick: () => dl.close() }, 'Close')))); dl.onclose = () => dl.remove(); document.body.append(dl); dl.showModal();
+}
+export async function deleteDeck(d) {
+  const { files } = await import('./web.js'), kids = d.name.includes(' ~ ') ? [] : L.decks.filter(x => x.name.startsWith(d.name + ' ~ ')); if (!confirm(`Delete "${d.name}"${kids.length ? ` and its ${kids.length === 1 ? 'variant' : kids.length + ' variants'}` : ''}? This cannot be undone.`)) return;
+  files.remove('Decks', [d, ...kids].map(x => x.file)); await reload(); toast('Deck deleted'); if (location.hash === '#/decks') route(); else location.hash = '#/decks';
+}
+export async function backup() { const { files } = await import('./web.js'); download(`grimoire-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ app: 'grimoire', files: files.dump() }), 'application/json'); }
+export function restore() { const f = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async () => { try { const { files } = await import('./web.js'); if (L.decks.length && !confirm('Decks in the backup replace decks with the same name. Continue?')) return; const n = files.restore(JSON.parse(await f.files[0].text())); await reload(); route(); toast(`Restored ${n} ${n === 1 ? 'list' : 'lists'}`); } catch (e) { toast(e instanceof SyntaxError ? 'This is not a Grimoire backup' : e.message); } finally { f.remove(); } } }); document.body.append(f); f.click(); }
+export const dataBar = () => WEB ? h('footer', { class: 'databar' }, h('p', {}, 'Your decks are stored only in this browser. Back them up before clearing its data or to move them to another device.'), h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: backup, disabled: !L.decks.length && !L.boxes.length }, 'Back up'), h('button', { class: 'btn', onclick: restore }, 'Restore a backup'))) : null;

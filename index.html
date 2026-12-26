@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en" data-web><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Grimoire</title>
+<meta name="description" content="Import your Commander deck, play it against the computer and simulate matchups.">
+<link rel="icon" href="https://svgs.scryfall.io/card-symbols/B.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Grenze:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Grenze+Gotisch:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body><div id="scene" aria-hidden="true"></div>
+<header id="top"><a class="brand" href="#/decks">Grimoire</a><nav><a href="#/decks">Decks</a><a href="#/free">Free cards</a><a href="#/play">Play</a><a href="#/sim">Simulate</a></nav><span id="rootinfo"></span></header>
+<main id="app"></main><footer class="legal">Grimoire is unofficial Fan Content permitted under the <a href="https://company.wizards.com/en/legal/fancontentpolicy" rel="noopener" target="_blank">Fan Content Policy</a>. Not approved or endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data comes from Scryfall and MTGJSON.</footer><div id="table" hidden></div>
+<canvas id="sparks" aria-hidden="true"></canvas><div id="zoom" aria-hidden="true"></div><div id="tip" role="tooltip"></div><div id="toast" role="status"></div>
+<script type="module" src="app.js"></script></body></html>
