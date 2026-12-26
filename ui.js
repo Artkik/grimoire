@@ -22,7 +22,23 @@ export function textCard(d) { return h('div', { class: 'textcard' + ((d.colors |
 export function cardEl(def, o = {}) {
   const e = h('div', { class: 'card' + (def.foil || o.foil ? ' foil' : '') + (o.cls ? ' ' + o.cls : ''), title: '' }, def.img ? h('img', { src: def.img.n, alt: def.full || def.name, loading: o.eager ? 'eager' : 'lazy', draggable: false }) : textCard(def)); return e;
 }
-export function hoverZoom(e, def) { e.addEventListener('pointerenter', ev => ev.pointerType === 'mouse' && zoom(def, ev.clientX, e)); e.addEventListener('pointerleave', () => zoom()); return e; }
+export function hoverZoom(e, def, more) { e.addEventListener('pointerenter', ev => ev.pointerType === 'mouse' && zoom(def, ev.clientX, e)); e.addEventListener('pointerleave', () => zoom()); hold(e, () => peek(def, more?.())); e.addEventListener('click', () => { if (touched() && !e.onclick) peek(def, more?.()); }); return e; }
+/* Dotyk: przytrzymanie karty otwiera ją na cały ekran; zwykłe dotknięcie robi to samo tam, gdzie karta nie ma własnej akcji. */
+let ptr = ''; addEventListener('pointerdown', e => { ptr = e.pointerType; }, true);
+export const touched = () => ptr ? ptr !== 'mouse' : matchMedia('(hover: none)').matches;
+export function hold(e, fn) {
+  let t = 0, x = 0, y = 0, hit = false; const stop = () => { clearTimeout(t); t = 0; };
+  e.addEventListener('pointerdown', v => { hit = false; stop(); if (v.pointerType === 'mouse' || !v.isPrimary) return; x = v.clientX; y = v.clientY; t = setTimeout(() => { t = 0; hit = true; navigator.vibrate?.(12); fn(); }, 380); });
+  e.addEventListener('pointermove', v => { if (t && Math.hypot(v.clientX - x, v.clientY - y) > 9) stop(); }); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) e.addEventListener(k, stop);
+  e.addEventListener('click', v => { if (hit) { hit = false; v.stopImmediatePropagation(); v.preventDefault(); } }, true); e.addEventListener('contextmenu', v => { if (touched()) { v.preventDefault(); v.stopImmediatePropagation(); } }, true);
+}
+export function peek(def, acts = []) {
+  document.querySelector('dialog.sheet')?.close(); let side = def; const pic = h('div', { class: 'pic' }), born = Date.now(), draw = () => { const im = side.img && h('img', { src: side.img.n, alt: side.name + '. ' + side.text, draggable: false }); if (im && side.img.l) { const L = new Image(); L.onload = () => im.src = L.src; L.src = side.img.l; } pic.replaceChildren(im || textCard(side)); };
+  const flip = def.back?.img && def.back.img.n !== def.img?.n ? h('button', { class: 'btn', onclick: () => { side = side === def ? def.back : def; draw(); } }, 'Turn over') : null, close = h('button', { class: 'btn', onclick: () => dl.close() }, 'Close');
+  const dl = h('dialog', { class: 'sheet', 'aria-label': def.name }, pic, h('div', { class: 'acts' }, acts.map(([t, f, main]) => h('button', { class: 'btn' + (main ? ' main' : ''), onclick: () => { dl.close(); f(); } }, ...rich(t))), flip, close));
+  /* palec po przytrzymaniu dopiero się unosi: ten pierwszy „klik” nie może zamknąć podglądu */
+  dl.addEventListener('click', e => { if (Date.now() - born > 250 && !e.target.closest('.btn')) dl.close(); }); dl.onclose = () => dl.remove(); draw(); document.body.append(dl); dl.showModal(); return dl;
+}
 export function tilt(e) { e.classList.add('tilt'); e.addEventListener('pointermove', ev => { if (calm.matches) return; const r = e.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height; e.style.setProperty('--rx', (0.5 - y) * 18 + 'deg'); e.style.setProperty('--ry', (x - .5) * 22 + 'deg'); e.style.setProperty('--mx', x * 100 + '%'); e.style.setProperty('--my', y * 100 + '%'); }); e.addEventListener('pointerleave', () => { e.style.setProperty('--rx', '0deg'); e.style.setProperty('--ry', '0deg'); }); return e; }
 let tt; export function toast(t, ms = 3200) { const e = $('#toast'); e.textContent = t; e.className = 'on'; clearTimeout(tt); tt = setTimeout(() => e.className = '', ms); }
 export function tip(e, txt) { const t = $('#tip'); const on = () => { t.textContent = txt; const r = e.getBoundingClientRect(); t.style.left = r.left + r.width / 2 + 'px'; t.style.top = r.top - 8 + 'px'; t.className = 'on'; }; e.addEventListener('pointerenter', on); e.addEventListener('focus', on); e.addEventListener('pointerleave', () => t.className = ''); e.addEventListener('blur', () => t.className = ''); return e; }
